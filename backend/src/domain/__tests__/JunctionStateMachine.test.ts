@@ -194,4 +194,59 @@ describe("JunctionStateMachine — hard safety invariants", () => {
     restored.restoreFromSnapshot(snap);
     expect(restored.getSnapshot().controllerStatus).toBe("OFFLINE");
   });
+
+  test("a second emergency from a different direction queues; activates only after the first clears", () => {
+    const fakeTimer = new FakeTimer();
+    const sm = new JunctionStateMachine("junction-a", fakeTimer);
+
+    sm.ingestTelemetry(
+      arrivalEvent({
+        eventId: "em1",
+        vehicleId: "amb-1",
+        vehicleType: "EMERGENCY",
+        direction: "NORTH",
+        sequenceNo: 1,
+      }),
+    );
+    fakeTimer.advance(7_000);
+    expect(sm.getSnapshot().desiredSignals.NORTH).toBe("GREEN");
+    expect(sm.getSnapshot().emergencyActive?.vehicleId).toBe("amb-1");
+
+    sm.ingestTelemetry(
+      arrivalEvent({
+        eventId: "em2",
+        vehicleId: "amb-2",
+        vehicleType: "EMERGENCY",
+        direction: "EAST",
+        sequenceNo: 1,
+      }),
+    );
+    expect(sm.getSnapshot().emergencyActive?.vehicleId).toBe("amb-1"); // unchanged — queued, not activated
+    expect(sm.getSnapshot().desiredSignals.NORTH).toBe("GREEN");
+
+    sm.ingestTelemetry(
+      arrivalEvent({
+        eventId: "cl1",
+        vehicleId: "amb-1",
+        eventType: "VEHICLE_CLEARED",
+        direction: "NORTH",
+        sequenceNo: 2,
+      }),
+    );
+    fakeTimer.advance(7_000);
+    expect(sm.getSnapshot().emergencyActive?.vehicleId).toBe("amb-2"); // promoted
+    expect(sm.getSnapshot().desiredSignals.EAST).toBe("GREEN");
+
+    sm.ingestTelemetry(
+      arrivalEvent({
+        eventId: "cl2",
+        vehicleId: "amb-2",
+        eventType: "VEHICLE_CLEARED",
+        direction: "EAST",
+        sequenceNo: 2,
+      }),
+    );
+    expect(sm.getSnapshot().emergencyActive).toBeNull();
+    expect(sm.getSnapshot().mode).toBe("AUTOMATIC");
+  });
 });

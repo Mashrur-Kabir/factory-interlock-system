@@ -92,6 +92,14 @@ export class JunctionActor {
         mode: null,
         detail: e as unknown as Record<string, unknown>,
       });
+    } else if (e.type === "AUDIT") {
+      this.auditRepo.append({
+        junctionId: this.junctionId,
+        action: e.action,
+        direction: null,
+        mode: null,
+        detail: e.detail,
+      });
     }
   }
 
@@ -107,6 +115,13 @@ export class JunctionActor {
         result,
       );
     }
+  }
+
+  reset(): Promise<JunctionSnapshot> {
+    return this.enqueue(() => {
+      this.stateMachine.resetToDefault();
+      return this.stateMachine.getSnapshot();
+    });
   }
 }
 

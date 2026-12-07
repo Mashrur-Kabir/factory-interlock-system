@@ -2,21 +2,25 @@
 import { JunctionSnapshot, SignalColor } from "@/types/domain";
 
 function Light({ color, active }: { color: SignalColor; active: boolean }) {
-  const base =
-    "w-5 h-5 rounded-full border border-black/20 dark:border-white/20 transition-opacity";
-  const colorClass = {
-    RED: "bg-red-500",
-    YELLOW: "bg-yellow-400",
-    GREEN: "bg-green-500",
+  const colorVar = {
+    RED: "var(--signal-red)",
+    YELLOW: "var(--signal-yellow)",
+    GREEN: "var(--signal-green)",
   }[color];
   return (
-    <div
-      className={`${base} ${colorClass} ${active ? "opacity-100 shadow-[0_0_10px_currentColor]" : "opacity-25"}`}
+    <span
+      className="block w-2.5 h-2.5 rounded-full border transition-all"
+      style={{
+        background: active ? colorVar : "transparent",
+        borderColor: colorVar,
+        boxShadow: active ? `0 0 7px ${colorVar}` : "none",
+        opacity: active ? 1 : 0.35,
+      }}
     />
   );
 }
 
-function DirectionSignal({
+function Bay({
   label,
   desired,
   actual,
@@ -29,115 +33,170 @@ function DirectionSignal({
 }) {
   const diverged = desired !== actual;
   return (
-    <div className="flex flex-col items-center gap-1 p-3 rounded-lg border border-black/10 dark:border-white/10">
-      <span className="text-xs font-semibold tracking-wide opacity-70">
+    <div className="flex flex-col items-center gap-1">
+      <span
+        className="text-[11px] tracking-wide"
+        style={{ color: "var(--muted)" }}
+      >
         {label}
       </span>
-      <div className="flex gap-3">
-        <div className="flex flex-col items-center gap-1">
-          <div className="flex flex-col gap-1">
+      <div className="flex gap-2.5">
+        <div className="flex flex-col items-center gap-0.5">
+          <div className="flex flex-col gap-0.5">
             {(["RED", "YELLOW", "GREEN"] as SignalColor[]).map((c) => (
               <Light key={c} color={c} active={desired === c} />
             ))}
           </div>
-          <span className="text-[10px] opacity-60">desired</span>
+          <span className="text-[9px]" style={{ color: "var(--muted)" }}>
+            desired
+          </span>
         </div>
-        <div className="flex flex-col items-center gap-1">
-          <div className="flex flex-col gap-1">
+        <div className="flex flex-col items-center gap-0.5">
+          <div className="flex flex-col gap-0.5">
             {(["RED", "YELLOW", "GREEN"] as SignalColor[]).map((c) => (
               <Light key={c} color={c} active={actual === c} />
             ))}
           </div>
           <span
-            className={`text-[10px] ${diverged ? "text-red-500 font-bold" : "opacity-60"}`}
+            className="text-[9px]"
+            style={{ color: diverged ? "var(--accent-amber)" : "var(--muted)" }}
           >
-            actual{diverged ? " ⚠" : ""}
+            actual{diverged ? " !" : ""}
           </span>
         </div>
       </div>
-      <span className="text-xs mt-1 opacity-80">Queue: {queueCount}</span>
+      <span className="font-mono text-[11px]" style={{ color: "var(--muted)" }}>
+        Q{queueCount}
+      </span>
     </div>
   );
 }
 
-const MODE_COLORS: Record<string, string> = {
-  AUTOMATIC: "bg-blue-500/15 text-blue-600 dark:text-blue-400",
-  MANUAL: "bg-purple-500/15 text-purple-600 dark:text-purple-400",
-  EMERGENCY: "bg-red-500/15 text-red-600 dark:text-red-400",
-  DEGRADED: "bg-orange-500/15 text-orange-600 dark:text-orange-400",
+const MODE_STYLE: Record<string, { bg: string; fg: string }> = {
+  AUTOMATIC: { bg: "rgba(88,166,255,0.15)", fg: "#58a6ff" },
+  MANUAL: { bg: "rgba(188,140,255,0.15)", fg: "#bc8cff" },
+  EMERGENCY: { bg: "rgba(220,38,38,0.18)", fg: "#ff6b6b" },
+  DEGRADED: { bg: "rgba(245,165,36,0.18)", fg: "var(--accent-amber)" },
 };
 
 export function IntersectionView({ snapshot }: { snapshot: JunctionSnapshot }) {
+  const modeStyle = MODE_STYLE[snapshot.mode] ?? MODE_STYLE.AUTOMATIC;
   return (
-    <div className="rounded-xl border border-black/10 dark:border-white/10 p-4">
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="font-semibold text-lg">{snapshot.junctionId}</h2>
-        <div className="flex gap-2 items-center">
-          <span
-            className={`text-xs px-2 py-1 rounded-full font-medium ${MODE_COLORS[snapshot.mode] ?? ""}`}
-          >
-            {snapshot.mode}
-          </span>
-          <span
-            className={`text-xs px-2 py-1 rounded-full font-medium ${
-              snapshot.controllerStatus === "ONLINE"
-                ? "bg-green-500/15 text-green-600 dark:text-green-400"
-                : snapshot.controllerStatus === "OFFLINE"
-                  ? "bg-red-500/15 text-red-600 dark:text-red-400"
-                  : "bg-gray-500/15 text-gray-500"
-            }`}
-          >
-            Controller: {snapshot.controllerStatus}
-          </span>
-        </div>
+    <div
+      className="rounded-lg p-5"
+      style={{ background: "var(--panel)", border: "1px solid var(--border)" }}
+    >
+      <div className="mb-5 flex items-baseline justify-between">
+        <h2 className="text-lg font-medium">{snapshot.junctionId}</h2>
+        <span
+          className="font-mono text-[11px]"
+          style={{ color: "var(--muted)" }}
+        >
+          v{snapshot.version}
+        </span>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 max-w-md mx-auto">
-        <DirectionSignal
+      <div
+        className="grid gap-3 mx-auto max-w-sm"
+        style={{
+          gridTemplateColumns: "1fr 1.6fr 1fr",
+          gridTemplateRows: "1fr 1.6fr 1fr",
+        }}
+      >
+        <div />
+        <Bay
           label="NORTH"
           desired={snapshot.desiredSignals.NORTH}
           actual={snapshot.actualSignals.NORTH}
           queueCount={snapshot.queues.NORTH.length}
         />
-        <DirectionSignal
-          label="EAST"
-          desired={snapshot.desiredSignals.EAST}
-          actual={snapshot.actualSignals.EAST}
-          queueCount={snapshot.queues.EAST.length}
-        />
-        <DirectionSignal
-          label="SOUTH"
-          desired={snapshot.desiredSignals.SOUTH}
-          actual={snapshot.actualSignals.SOUTH}
-          queueCount={snapshot.queues.SOUTH.length}
-        />
-        <DirectionSignal
+        <div />
+
+        <Bay
           label="WEST"
           desired={snapshot.desiredSignals.WEST}
           actual={snapshot.actualSignals.WEST}
           queueCount={snapshot.queues.WEST.length}
         />
+
+        <div
+          className="flex flex-col items-center justify-center gap-1.5 rounded-md px-2 py-3"
+          style={{
+            background: "var(--panel-raised)",
+            border: "1px solid var(--border)",
+          }}
+        >
+          <span
+            className="text-[10px] px-2 py-0.5 rounded-full font-medium"
+            style={{ background: modeStyle.bg, color: modeStyle.fg }}
+          >
+            {snapshot.mode}
+          </span>
+          <span
+            className="font-mono text-[11px]"
+            style={{ color: "var(--muted)" }}
+          >
+            {snapshot.phase}
+          </span>
+          <span
+            className="font-mono text-[10px]"
+            style={{
+              color:
+                snapshot.controllerStatus === "ONLINE"
+                  ? "var(--signal-green)"
+                  : snapshot.controllerStatus === "OFFLINE"
+                    ? "var(--danger)"
+                    : "var(--muted)",
+            }}
+          >
+            PLC: {snapshot.controllerStatus}
+          </span>
+        </div>
+
+        <Bay
+          label="EAST"
+          desired={snapshot.desiredSignals.EAST}
+          actual={snapshot.actualSignals.EAST}
+          queueCount={snapshot.queues.EAST.length}
+        />
+
+        <div />
+        <Bay
+          label="SOUTH"
+          desired={snapshot.desiredSignals.SOUTH}
+          actual={snapshot.actualSignals.SOUTH}
+          queueCount={snapshot.queues.SOUTH.length}
+        />
+        <div />
       </div>
 
-      <div className="mt-4 text-xs opacity-70 space-y-0.5">
-        <div>
-          Phase: <span className="font-mono">{snapshot.phase}</span>
-        </div>
+      <div
+        className="mt-5 pt-3 space-y-1 text-[11px]"
+        style={{ borderTop: "1px solid var(--border)", color: "var(--muted)" }}
+      >
         {snapshot.manualOverride && (
           <div>
-            Manual override: {snapshot.manualOverride.requestedGroup}, expires{" "}
+            Manual override holding{" "}
+            <span className="font-mono">
+              {snapshot.manualOverride.requestedGroup}
+            </span>{" "}
+            until{" "}
             {new Date(snapshot.manualOverride.expiresAt).toLocaleTimeString()}
           </div>
         )}
         {snapshot.emergencyActive && (
-          <div className="text-red-500 font-semibold">
-            Emergency active: {snapshot.emergencyActive.direction} (
-            {snapshot.emergencyActive.vehicleId})
+          <div
+            className="emergency-blink font-medium"
+            style={{ color: "var(--danger)" }}
+          >
+            Emergency hold: {snapshot.emergencyActive.direction} ·{" "}
+            <span className="font-mono">
+              {snapshot.emergencyActive.vehicleId}
+            </span>
           </div>
         )}
-        <div>
-          Version: {snapshot.version} · Updated:{" "}
-          {new Date(snapshot.updatedAt).toLocaleTimeString()}
+        <div className="font-mono">
+          Updated {new Date(snapshot.updatedAt).toLocaleTimeString()}
         </div>
       </div>
     </div>

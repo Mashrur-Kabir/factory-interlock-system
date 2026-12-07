@@ -1,26 +1,65 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #0d1117;
+  --panel: #141a22;
+  --panel-raised: #1b232d;
+  --border: #2a323d;
+  --foreground: #e6edf3;
+  --muted: #8b96a5;
+  --accent-amber: #f5a524;
+  --signal-red: #ef4444;
+  --signal-yellow: #fbbf24;
+  --signal-green: #22c55e;
+  --danger: #dc2626;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-space-grotesk);
+  --font-mono: var(--font-plex-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  color-scheme: dark;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+}
+
+@keyframes blink-emergency {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+.emergency-blink {
+  animation: blink-emergency 1s steps(2, start) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .emergency-blink {
+    animation: none;
+  }
+}
+
+.floor-list {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.floor-list::-webkit-scrollbar {
+  width: 6px;
+}
+.floor-list::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+.floor-list::-webkit-scrollbar-track {
+  background: transparent;
 }

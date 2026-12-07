@@ -103,4 +103,9 @@ export const api = {
         delay_ms: delayMs,
       }),
     }),
+
+  resetJunction: (junctionId: string) =>
+    request<{ snapshot: JunctionSnapshot }>(`/junctions/${junctionId}/reset`, {
+      method: "POST",
+    }),
 };

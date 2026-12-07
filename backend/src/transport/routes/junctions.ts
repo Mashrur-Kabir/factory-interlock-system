@@ -85,5 +85,12 @@ export function junctionsRouter(
     res.json({ entries });
   });
 
+  router.post("/:id/reset", async (req, res) => {
+    const actor = registry.get(req.params.id);
+    if (!actor) return res.status(404).json({ error: "JUNCTION_NOT_FOUND" });
+    const snapshot = await actor.reset();
+    res.status(200).json({ snapshot });
+  });
+
   return router;
 }

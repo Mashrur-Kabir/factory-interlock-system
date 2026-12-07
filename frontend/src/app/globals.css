@@ -31,6 +31,16 @@ body {
   font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
 }
 
+.ctrl-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+.ctrl-btn--danger:hover:not(:disabled) {
+  background: rgba(220, 38, 38, 0.14) !important;
+}
+.ctrl-btn--primary:hover:not(:disabled) {
+  background: rgba(88, 166, 255, 0.14) !important;
+}
+
 @keyframes blink-emergency {
   0%,
   100% {

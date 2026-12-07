@@ -49,11 +49,12 @@ function ActionButton({
     danger: { border: "var(--danger)", color: "#ff6b6b" },
     primary: { border: "#58a6ff", color: "#58a6ff" },
   }[variant];
+
   return (
     <button
       disabled={disabled}
       onClick={onClick}
-      className="text-xs px-2.5 py-1.5 rounded-md border transition-all disabled:opacity-40 disabled:cursor-not-allowed hover:bg-white/5 active:scale-95"
+      className={`ctrl-btn ctrl-btn--${variant} text-xs px-2.5 py-1.5 rounded-md border transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95`}
       style={{
         borderColor: palette.border,
         color: palette.color,

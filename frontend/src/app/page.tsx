@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useJunctionList, useJunction } from "@/lib/useJunction";
 import { IntersectionView } from "@/components/IntersectionView";
 import { ControlPanel } from "@/components/ControlPanel";
+import { AuditLogView } from "@/components/AuditLogView";
 
 export default function Home() {
   const {
@@ -77,6 +78,12 @@ export default function Home() {
             junctionId={snapshot.junctionId}
             onAction={() => refresh()}
           />
+        </div>
+      )}
+
+      {snapshot && (
+        <div className="mt-4">
+          <AuditLogView junctionId={snapshot.junctionId} />
         </div>
       )}
     </main>

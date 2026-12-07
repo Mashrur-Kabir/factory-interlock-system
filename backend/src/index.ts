@@ -5,6 +5,7 @@ import { AuditLogRepository } from "./persistence/AuditLogRepository";
 import { TelemetryDedupeStore } from "./persistence/TelemetryDedupeStore";
 import { JunctionActorRegistry } from "./transport/JunctionActorRegistry";
 import { createApp } from "./transport/app";
+import { ControllerAdapter } from "./controller/ControllerAdapter";
 
 const DB_PATH =
   process.env.DB_PATH || path.join(__dirname, "..", "data", "factory.db");
@@ -33,7 +34,9 @@ if (registry.list().length === 0) {
   );
 }
 
-const app = createApp(registry, auditRepo);
+const controllerAdapter = new ControllerAdapter((id) => registry.get(id));
+
+const app = createApp(registry, auditRepo, controllerAdapter);
 app.listen(PORT, () => {
   console.log(
     `Factory Interlock backend listening on http://localhost:${PORT}`,

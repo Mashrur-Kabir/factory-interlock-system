@@ -72,6 +72,10 @@ export class JunctionStateMachine {
   private version = 0;
   private listeners: Array<(e: DomainEvent) => void> = [];
 
+  private controllerStatus: "ONLINE" | "OFFLINE" | "UNKNOWN" = "UNKNOWN";
+  private pendingCommandSignals: SignalsSnapshot | null = null;
+  private degradedStrikeCount = 0;
+
   constructor(
     public readonly junctionId: string,
     private timer: TimerPort = realTimer,
@@ -113,6 +117,7 @@ export class JunctionStateMachine {
         : null,
       version: this.version,
       updatedAt: this.timer.now(),
+      controllerStatus: this.controllerStatus,
     };
   }
 
@@ -430,6 +435,90 @@ export class JunctionStateMachine {
     if (this.manualOverrideTimerId !== null) {
       this.timer.clearTimeout(this.manualOverrideTimerId);
       this.manualOverrideTimerId = null;
+    }
+  }
+
+  // ---------- Controller adapter integration (desired vs actual) ----------
+
+  /** Called by the controller adapter every time desired_signals changes, so it can "send" the command. */
+  getLastDesiredSignals(): SignalsSnapshot {
+    return { ...this.desiredSignals };
+  }
+
+  markCommandSent(signals: SignalsSnapshot): void {
+    this.pendingCommandSignals = { ...signals };
+  }
+
+  /**
+   * ACK: controller confirms it applied the command — actual now matches desired.
+   * NACK/OFFLINE/timeout: desired and actual now diverge — this is the exact
+   * "Desired vs. Actual State" invariant from the spec. First divergence =
+   * DEGRADED. A second consecutive failure while already degraded = FAIL_SAFE,
+   * which forces desired_signals to ALL_RED since we can no longer trust the
+   * controller to execute anything else safely.
+   */
+  applyControllerAck(kind: "ACK" | "NACK" | "OFFLINE" | "TIMEOUT"): void {
+    if (kind === "ACK") {
+      this.controllerStatus = "ONLINE";
+      this.actualSignals = this.pendingCommandSignals
+        ? { ...this.pendingCommandSignals }
+        : { ...this.desiredSignals };
+      this.degradedStrikeCount = 0;
+      this.pendingCommandSignals = null;
+
+      // Recovering out of DEGRADED/FAIL_SAFE back into whatever mode makes sense.
+      if (this.mode === "DEGRADED") {
+        this.mode = this.emergencyActive
+          ? "EMERGENCY"
+          : this.manualOverride
+            ? "MANUAL"
+            : "AUTOMATIC";
+      }
+      this.bumpVersion();
+      this.emit({
+        type: "MODE_CHANGED",
+        snapshot: this.getSnapshot(),
+        reason: "CONTROLLER_ACK_RECOVERED",
+        timestamp: this.timer.now(),
+      });
+      return;
+    }
+
+    // NACK / OFFLINE / TIMEOUT
+    if (kind === "OFFLINE") {
+      this.controllerStatus = "OFFLINE";
+    } else if (kind === "NACK") {
+      this.controllerStatus = "ONLINE"; // it responded — it just rejected the command
+    }
+    // TIMEOUT: no response at all, so leave controllerStatus as whatever it last was
+    this.degradedStrikeCount += 1;
+
+    if (this.degradedStrikeCount >= 2) {
+      // FAIL_SAFE: force the only state we trust without a working controller.
+      this.mode = "DEGRADED";
+      this.phase = "ALL_RED";
+      this.activeGroup = null;
+      this.desiredSignals = allRedSignals();
+      if (this.transitionTimerId !== null) {
+        this.timer.clearTimeout(this.transitionTimerId);
+        this.transitionTimerId = null;
+      }
+      this.bumpVersion();
+      this.emit({
+        type: "MODE_CHANGED",
+        snapshot: this.getSnapshot(),
+        reason: `FAIL_SAFE_${kind}`,
+        timestamp: this.timer.now(),
+      });
+    } else {
+      this.mode = "DEGRADED";
+      this.bumpVersion();
+      this.emit({
+        type: "MODE_CHANGED",
+        snapshot: this.getSnapshot(),
+        reason: `DEGRADED_${kind}`,
+        timestamp: this.timer.now(),
+      });
     }
   }
 }

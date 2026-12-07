@@ -1,0 +1,147 @@
+{
+  "info": {
+    "name": "Factory Bay Interlock API",
+    "description": "REST API for the Factory Floor Traffic & Bay Interlock System. Set the `baseUrl` variable to either the local dev server or the live Render deployment.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://factory-interlock-system.onrender.com"
+    },
+    { "key": "junctionId", "value": "junction-a" }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/health"
+      }
+    },
+    {
+      "name": "List Junctions",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/junctions"
+      }
+    },
+    {
+      "name": "Create Junction",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/junctions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"junction_id\": \"junction-b\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Get Junction",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/junctions/{{junctionId}}"
+      }
+    },
+    {
+      "name": "Submit Telemetry Event (Vehicle Arrived)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/telemetry/events",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"junction_id\": \"{{junctionId}}\",\n  \"event_id\": \"evt-001\",\n  \"vehicle_id\": \"truck-001\",\n  \"vehicle_type\": \"TRUCK\",\n  \"event_type\": \"VEHICLE_ARRIVED\",\n  \"direction\": \"NORTH\",\n  \"sequence_no\": 1,\n  \"timestamp\": 1700000000000\n}"
+        }
+      }
+    },
+    {
+      "name": "Submit Telemetry Event (Vehicle Cleared)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/telemetry/events",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"junction_id\": \"{{junctionId}}\",\n  \"event_id\": \"evt-002\",\n  \"vehicle_id\": \"truck-001\",\n  \"vehicle_type\": \"TRUCK\",\n  \"event_type\": \"VEHICLE_CLEARED\",\n  \"direction\": \"NORTH\",\n  \"sequence_no\": 2,\n  \"timestamp\": 1700000010000\n}"
+        }
+      }
+    },
+    {
+      "name": "Manual Green Request",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/junctions/{{junctionId}}/commands",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"MANUAL_GREEN_REQUEST\",\n  \"group\": \"NS\",\n  \"duration_ms\": 60000\n}"
+        }
+      }
+    },
+    {
+      "name": "Return to Automatic",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/junctions/{{junctionId}}/commands",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"RETURN_TO_AUTOMATIC\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Controller Ack (ACK)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/controller/ack",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"junction_id\": \"{{junctionId}}\",\n  \"status\": \"ACK\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Controller Ack (NACK)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/controller/ack",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"junction_id\": \"{{junctionId}}\",\n  \"status\": \"NACK\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Controller Ack (OFFLINE)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/controller/ack",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"junction_id\": \"{{junctionId}}\",\n  \"status\": \"OFFLINE\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Get Audit History (filtered)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/junctions/{{junctionId}}/history?action=MODE_CHANGED&limit=50"
+      }
+    },
+    {
+      "name": "Reset Junction (testing only)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/junctions/{{junctionId}}/reset"
+      }
+    }
+  ]
+}

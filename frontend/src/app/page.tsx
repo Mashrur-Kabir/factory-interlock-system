@@ -4,12 +4,14 @@ import { useJunctionList, useJunction } from "@/lib/useJunction";
 import { IntersectionView } from "@/components/IntersectionView";
 import { ControlPanel } from "@/components/ControlPanel";
 import { AuditLogView } from "@/components/AuditLogView";
+import { CreateJunctionForm } from "@/components/CreateJunctionForm";
 
 export default function Home() {
   const {
     junctions,
     isLoading: listLoading,
     isError: listError,
+    refresh: refreshJunctions,
   } = useJunctionList();
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -38,9 +40,9 @@ export default function Home() {
         </div>
       )}
 
-      {!listLoading && junctions.length > 0 && (
-        <div className="flex gap-1 mb-4">
-          {junctions.map((j) => (
+      <div className="flex items-center gap-2 mb-4 flex-wrap">
+        {!listLoading &&
+          junctions.map((j) => (
             <button
               key={j.junctionId}
               onClick={() => setSelectedId(j.junctionId)}
@@ -59,8 +61,13 @@ export default function Home() {
               {j.junctionId}
             </button>
           ))}
-        </div>
-      )}
+        <CreateJunctionForm
+          onCreated={(id) => {
+            setSelectedId(id);
+            refreshJunctions();
+          }}
+        />
+      </div>
 
       {snapError && (
         <div
@@ -83,7 +90,10 @@ export default function Home() {
 
       {snapshot && (
         <div className="mt-4">
-          <AuditLogView junctionId={snapshot.junctionId} />
+          <AuditLogView
+            key={snapshot.junctionId}
+            junctionId={snapshot.junctionId}
+          />
         </div>
       )}
     </main>

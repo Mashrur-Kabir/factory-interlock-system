@@ -5,8 +5,10 @@ import { AuditLogRepository } from "../../persistence/AuditLogRepository";
 import { TelemetryDedupeStore } from "../../persistence/TelemetryDedupeStore";
 import { JunctionActorRegistry } from "../JunctionActorRegistry";
 import { createApp } from "../app";
+import { ControllerAdapter } from "../../controller/ControllerAdapter";
 
 let registry: JunctionActorRegistry;
+let controllerAdapter: ControllerAdapter;
 
 function buildApp() {
   const db = createDb(":memory:");
@@ -20,10 +22,12 @@ function buildApp() {
     dedupeStore,
   );
   registry.create("junction-test");
-  return createApp(registry, auditRepo);
+  controllerAdapter = new ControllerAdapter((id) => registry.get(id));
+  return createApp(registry, auditRepo, controllerAdapter);
 }
 
 afterEach(() => {
+  controllerAdapter?.dispose();
   registry?.dispose();
 });
 

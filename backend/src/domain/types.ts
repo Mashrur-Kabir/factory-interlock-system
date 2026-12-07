@@ -9,6 +9,9 @@ export type VehicleType =
   | "FORKLIFT"
   | "EMPLOYEE_VEHICLE";
 
+export type ControllerStatus = "ONLINE" | "OFFLINE" | "UNKNOWN";
+export type ControllerAckType = "ACK" | "NACK" | "OFFLINE";
+
 export const GROUP_OF: Record<Direction, DirectionGroup> = {
   NORTH: "NS",
   SOUTH: "NS",
@@ -80,6 +83,7 @@ export interface JunctionSnapshot {
   emergencyActive: EmergencyState | null;
   version: number;
   updatedAt: number;
+  controllerStatus: "ONLINE" | "OFFLINE" | "UNKNOWN";
 }
 
 export type DomainEvent =

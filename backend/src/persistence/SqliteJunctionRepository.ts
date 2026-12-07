@@ -18,6 +18,20 @@ interface Row {
   updated_at: number;
 }
 
+const VALID_CONTROLLER_STATUSES = new Set<JunctionSnapshot["controllerStatus"]>(
+  ["ONLINE", "OFFLINE", "UNKNOWN"],
+);
+
+function parseControllerStatus(
+  raw: string,
+): JunctionSnapshot["controllerStatus"] {
+  return VALID_CONTROLLER_STATUSES.has(
+    raw as JunctionSnapshot["controllerStatus"],
+  )
+    ? (raw as JunctionSnapshot["controllerStatus"])
+    : "UNKNOWN";
+}
+
 function rowToSnapshot(row: Row): JunctionSnapshot {
   return {
     junctionId: row.junction_id,
@@ -35,6 +49,7 @@ function rowToSnapshot(row: Row): JunctionSnapshot {
       : null,
     version: row.version,
     updatedAt: row.updated_at,
+    controllerStatus: parseControllerStatus(row.controller_status),
   };
 }
 
@@ -103,6 +118,7 @@ export class SqliteJunctionRepository implements JunctionRepository {
         queues = @queues,
         manual_override = @manualOverride,
         emergency_active = @emergencyActive,
+        controller_status = @controllerStatus,
         version = @newVersion,
         updated_at = @updatedAt
       WHERE junction_id = @junctionId AND version = @expectedVersion
@@ -122,6 +138,7 @@ export class SqliteJunctionRepository implements JunctionRepository {
         emergencyActive: snapshot.emergencyActive
           ? JSON.stringify(snapshot.emergencyActive)
           : null,
+        controllerStatus: snapshot.controllerStatus,
         newVersion,
         updatedAt: Date.now(),
         expectedVersion,

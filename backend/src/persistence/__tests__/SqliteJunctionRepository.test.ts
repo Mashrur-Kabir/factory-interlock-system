@@ -17,6 +17,7 @@ function emptySnapshot(id: string): JunctionSnapshot {
     emergencyActive: null,
     version: 0,
     updatedAt: Date.now(),
+    controllerStatus: "UNKNOWN",
   };
 }
 

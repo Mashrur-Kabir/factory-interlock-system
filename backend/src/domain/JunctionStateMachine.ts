@@ -364,4 +364,72 @@ export class JunctionStateMachine {
     });
     this.evaluateAutomaticScheduling();
   }
+
+  // ---------- Crash recovery ----------
+
+  /**
+   * Rehydrates in-memory state from a persisted snapshot after a restart.
+   * CRASH RECOVERY POLICY: if the process died mid-transition (phase was
+   * YELLOW or ALL_RED), we do NOT assume elapsed wall-clock time satisfied
+   * the remaining wait — we re-enter a fully-stopped ALL_RED and restart the
+   * clearance sequence from there. A few extra seconds of lost throughput is
+   * an acceptable trade for never guessing that an un-timed, un-persisted
+   * mid-transition completed safely.
+   */
+  restoreFromSnapshot(snapshot: JunctionSnapshot): void {
+    this.mode = snapshot.mode;
+    this.phase = snapshot.phase;
+    this.activeGroup = snapshot.activeGroup;
+    this.desiredSignals = { ...snapshot.desiredSignals };
+    this.actualSignals = { ...snapshot.actualSignals };
+    this.queues = {
+      NORTH: [...snapshot.queues.NORTH],
+      SOUTH: [...snapshot.queues.SOUTH],
+      EAST: [...snapshot.queues.EAST],
+      WEST: [...snapshot.queues.WEST],
+    };
+    this.manualOverride = snapshot.manualOverride
+      ? { ...snapshot.manualOverride }
+      : null;
+    this.emergencyActive = snapshot.emergencyActive
+      ? { ...snapshot.emergencyActive }
+      : null;
+    this.version = snapshot.version;
+
+    const now = this.timer.now();
+    this.groupEnteredGreenAt = now;
+    this.groupLastGreenAt = { NS: now, EW: now };
+
+    if (this.phase === "YELLOW" || this.phase === "ALL_RED") {
+      const resumeTarget = this.activeGroup;
+      this.setPhase("ALL_RED", null, "CRASH_RECOVERY_SAFE_RESET");
+      if (resumeTarget) {
+        this.transitionTimerId = this.timer.setTimeout(() => {
+          this.setPhase("GREEN", resumeTarget, "CRASH_RECOVERY_RESUME");
+          this.transitionTimerId = null;
+        }, ALL_RED_MS);
+      }
+    }
+  }
+
+  /** Rebuilds the in-memory idempotency indices from durable storage after a restart. */
+  rehydrateDedup(
+    eventIds: string[],
+    lastSequenceByVehicle: Record<string, number>,
+  ): void {
+    for (const id of eventIds) this.seenEventIds.add(id);
+    this.lastSequenceNo = { ...lastSequenceByVehicle };
+  }
+
+  /**Clear any active transitionTimerId and manualOverrideTimerId: */
+  dispose(): void {
+    if (this.transitionTimerId !== null) {
+      this.timer.clearTimeout(this.transitionTimerId);
+      this.transitionTimerId = null;
+    }
+    if (this.manualOverrideTimerId !== null) {
+      this.timer.clearTimeout(this.manualOverrideTimerId);
+      this.manualOverrideTimerId = null;
+    }
+  }
 }

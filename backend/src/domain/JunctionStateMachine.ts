@@ -52,6 +52,8 @@ export class JunctionStateMachine {
   // Domain engine never assumes a command executed just because it sent one.
   private actualSignals: SignalsSnapshot = allRedSignals();
 
+  private emergencyQueue: EmergencyState[] = [];
+
   private queues: Record<Direction, VehicleQueueEntry[]> = {
     NORTH: [],
     SOUTH: [],
@@ -162,9 +164,7 @@ export class JunctionStateMachine {
       const idx = q.findIndex((v) => v.vehicleId === event.vehicleId);
       if (idx !== -1) q.splice(idx, 1);
 
-      if (this.emergencyActive?.vehicleId === event.vehicleId) {
-        this.resolveEmergency();
-      }
+      this.resolveEmergency(event.vehicleId); // no-op if this vehicle was never an active emergency
     }
 
     this.bumpVersion();
@@ -274,11 +274,36 @@ export class JunctionStateMachine {
   // ---------- Emergency preemption ----------
 
   triggerEmergency(direction: Direction, vehicleId: string): void {
-    const group = GROUP_OF[direction];
-    this.emergencyActive = { direction, vehicleId };
+    if (this.emergencyQueue.some((e) => e.vehicleId === vehicleId)) return; // ignore re-triggers
+
+    const entry: EmergencyState = { direction, vehicleId };
+    this.emergencyQueue.push(entry);
+
+    if (this.emergencyQueue.length === 1) {
+      this.activateEmergency(entry);
+    } else {
+      // Another emergency is already holding the junction. This one queues
+      // FIFO rather than preempting it — the engine only supports one
+      // direction group GREEN at a time, so two emergencies can't both be
+      // served simultaneously. It activates as soon as the current one clears.
+      this.emit({
+        type: "AUDIT",
+        action: "EMERGENCY_QUEUED",
+        detail: {
+          direction,
+          vehicleId,
+          queuePosition: this.emergencyQueue.length,
+        },
+        timestamp: this.timer.now(),
+      });
+    }
+  }
+
+  private activateEmergency(entry: EmergencyState): void {
+    const group = GROUP_OF[entry.direction];
+    this.emergencyActive = entry;
     this.mode = "EMERGENCY";
 
-    // Cancel any manual override in flight — emergency always wins.
     if (this.manualOverrideTimerId !== null) {
       this.timer.clearTimeout(this.manualOverrideTimerId);
       this.manualOverrideTimerId = null;
@@ -293,13 +318,33 @@ export class JunctionStateMachine {
       timestamp: this.timer.now(),
     });
 
-    // Still goes through the mandatory sequence — "safe transition", not an
-    // instant skip of YELLOW/ALL_RED. We just don't wait for the scheduler.
     this.beginTransition(group, "EMERGENCY_PREEMPTION");
   }
 
-  resolveEmergency(): void {
-    if (!this.emergencyActive) return;
+  /**
+   * Resolves one emergency vehicle's hold on the junction (its VEHICLE_CLEARED
+   * event arrived). If it was the currently active one and others are queued,
+   * the next in FIFO order takes over immediately. Only when the queue is
+   * fully empty does the junction return to AUTOMATIC.
+   */
+  resolveEmergency(vehicleId?: string): void {
+    if (vehicleId === undefined) {
+      if (!this.emergencyActive) return;
+      vehicleId = this.emergencyActive.vehicleId;
+    }
+
+    const idx = this.emergencyQueue.findIndex((e) => e.vehicleId === vehicleId);
+    if (idx === -1) return;
+
+    const wasActive = this.emergencyActive?.vehicleId === vehicleId;
+    this.emergencyQueue.splice(idx, 1);
+    if (!wasActive) return; // a queued-but-not-yet-active emergency cleared before its turn
+
+    if (this.emergencyQueue.length > 0) {
+      this.activateEmergency(this.emergencyQueue[0]);
+      return;
+    }
+
     this.emergencyActive = null;
     this.mode = "AUTOMATIC";
     this.bumpVersion();
@@ -388,6 +433,9 @@ export class JunctionStateMachine {
     this.desiredSignals = { ...snapshot.desiredSignals };
     this.actualSignals = { ...snapshot.actualSignals };
     this.controllerStatus = snapshot.controllerStatus;
+    this.emergencyQueue = snapshot.emergencyActive
+      ? [snapshot.emergencyActive]
+      : [];
     this.queues = {
       NORTH: [...snapshot.queues.NORTH],
       SOUTH: [...snapshot.queues.SOUTH],
@@ -521,5 +569,46 @@ export class JunctionStateMachine {
         timestamp: this.timer.now(),
       });
     }
+  }
+
+  /** Testing/QA convenience — NOT part of the spec's required endpoints. Wipes
+   * this junction back to its just-created state so manual verification runs
+   * can start from a known baseline without restarting the whole process. */
+  resetToDefault(): void {
+    if (this.transitionTimerId !== null) {
+      this.timer.clearTimeout(this.transitionTimerId);
+      this.transitionTimerId = null;
+    }
+    if (this.manualOverrideTimerId !== null) {
+      this.timer.clearTimeout(this.manualOverrideTimerId);
+      this.manualOverrideTimerId = null;
+    }
+
+    this.mode = "AUTOMATIC";
+    this.phase = "ALL_RED";
+    this.activeGroup = null;
+    this.desiredSignals = allRedSignals();
+    this.actualSignals = allRedSignals();
+    this.queues = { NORTH: [], SOUTH: [], EAST: [], WEST: [] };
+    this.lastSequenceNo = {};
+    this.seenEventIds.clear();
+    this.manualOverride = null;
+    this.emergencyActive = null;
+    this.emergencyQueue = [];
+    this.controllerStatus = "UNKNOWN";
+    this.degradedStrikeCount = 0;
+    this.pendingCommandSignals = null;
+
+    const now = this.timer.now();
+    this.groupEnteredGreenAt = now;
+    this.groupLastGreenAt = { NS: now, EW: now };
+
+    this.bumpVersion();
+    this.emit({
+      type: "MODE_CHANGED",
+      snapshot: this.getSnapshot(),
+      reason: "MANUAL_RESET",
+      timestamp: now,
+    });
   }
 }

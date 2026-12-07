@@ -387,6 +387,7 @@ export class JunctionStateMachine {
     this.activeGroup = snapshot.activeGroup;
     this.desiredSignals = { ...snapshot.desiredSignals };
     this.actualSignals = { ...snapshot.actualSignals };
+    this.controllerStatus = snapshot.controllerStatus;
     this.queues = {
       NORTH: [...snapshot.queues.NORTH],
       SOUTH: [...snapshot.queues.SOUTH],

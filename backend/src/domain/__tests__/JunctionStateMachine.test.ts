@@ -183,4 +183,15 @@ describe("JunctionStateMachine — hard safety invariants", () => {
     expect(s.mode).toBe("EMERGENCY");
     expect(s.manualOverride).toBeNull();
   });
+
+  test("restoreFromSnapshot preserves controllerStatus across a simulated restart", () => {
+    const sm = new JunctionStateMachine("junction-a");
+    sm.applyControllerAck("OFFLINE");
+    const snap = sm.getSnapshot();
+    expect(snap.controllerStatus).toBe("OFFLINE");
+
+    const restored = new JunctionStateMachine("junction-a");
+    restored.restoreFromSnapshot(snap);
+    expect(restored.getSnapshot().controllerStatus).toBe("OFFLINE");
+  });
 });

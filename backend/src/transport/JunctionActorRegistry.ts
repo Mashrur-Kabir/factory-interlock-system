@@ -5,6 +5,7 @@ import { JunctionRepository } from "../persistence/JunctionRepository";
 import { AuditLogRepository } from "../persistence/AuditLogRepository";
 import { TelemetryDedupeStore } from "../persistence/TelemetryDedupeStore";
 import { JunctionSnapshot, DomainEvent, TelemetryEvent } from "../domain/types";
+import type { ControllerAdapter } from "../controller/ControllerAdapter";
 
 /**
  * CONCURRENCY STRATEGY (requirement 3D): one JunctionActor per junction_id,
@@ -19,6 +20,7 @@ import { JunctionSnapshot, DomainEvent, TelemetryEvent } from "../domain/types";
 export class JunctionActor {
   readonly stateMachine: JunctionStateMachine;
   private queue: Promise<unknown> = Promise.resolve();
+  controllerAdapter: ControllerAdapter | null = null; // attached post-construction by the registry
 
   constructor(
     readonly junctionId: string,
@@ -76,6 +78,9 @@ export class JunctionActor {
         mode: e.snapshot.mode,
         detail: { reason: e.reason, phase: e.snapshot.phase },
       });
+      if (e.type === "PHASE_CHANGED") {
+        this.controllerAdapter?.onDesiredSignalsChanged(this.junctionId);
+      }
     } else if (
       e.type === "COMMAND_REJECTED" ||
       e.type === "TELEMETRY_REJECTED"
@@ -107,6 +112,7 @@ export class JunctionActor {
 
 export class JunctionActorRegistry {
   private actors = new Map<string, JunctionActor>();
+  private controllerAdapter: ControllerAdapter | null = null;
 
   constructor(
     private db: Database.Database,
@@ -115,7 +121,11 @@ export class JunctionActorRegistry {
     private dedupeStore: TelemetryDedupeStore,
   ) {}
 
-  /** Call once at boot: rebuilds in-memory actors + state for every junction already in the DB. */
+  attachControllerAdapter(adapter: ControllerAdapter): void {
+    this.controllerAdapter = adapter;
+    for (const actor of this.actors.values()) actor.controllerAdapter = adapter;
+  }
+
   rehydrateAll(): void {
     for (const snapshot of this.junctionRepo.findAll()) {
       const actor = new JunctionActor(
@@ -124,6 +134,7 @@ export class JunctionActorRegistry {
         this.auditRepo,
         this.dedupeStore,
       );
+      actor.controllerAdapter = this.controllerAdapter;
       actor.rehydrate(snapshot);
       this.actors.set(snapshot.junctionId, actor);
     }
@@ -137,6 +148,7 @@ export class JunctionActorRegistry {
       this.auditRepo,
       this.dedupeStore,
     );
+    actor.controllerAdapter = this.controllerAdapter;
     this.junctionRepo.create(actor.stateMachine.getSnapshot());
     this.actors.set(junctionId, actor);
     return actor;

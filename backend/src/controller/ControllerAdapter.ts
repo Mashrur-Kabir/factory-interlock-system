@@ -6,32 +6,41 @@ import { JunctionActor } from "../transport/JunctionActorRegistry";
  * console drives via POST /api/controller/ack, exactly as a real controller's
  * ack/heartbeat line would drive this adapter in production.
  */
-const ACK_TIMEOUT_MS = 4_000;
+const SIMULATED_ACK_DELAY_MS = 400; // default "healthy controller" latency
+const ACK_TIMEOUT_MS = 4_000; // cap for operator-requested delayed acks
 
 export class ControllerAdapter {
-  private pendingTimeouts = new Map<string, number>();
+  private pendingTimers = new Map<string, number>();
+  private offlineJunctions = new Set<string>();
 
   constructor(
     private getActor: (junctionId: string) => JunctionActor | undefined,
   ) {}
 
-  /** Call this whenever the domain engine's desired_signals change (wire this up in Commit 6). */
+  /** Call this whenever the domain engine's desired_signals change. */
   onDesiredSignalsChanged(junctionId: string): void {
     const actor = this.getActor(junctionId);
     if (!actor) return;
 
     const signals = actor.stateMachine.getLastDesiredSignals();
     actor.stateMachine.markCommandSent(signals);
+    this.clearPending(junctionId);
 
-    this.clearPendingTimeout(junctionId);
-    const timeoutId = setTimeout(() => {
-      actor.enqueue(() => actor.stateMachine.applyControllerAck("TIMEOUT"));
-      this.pendingTimeouts.delete(junctionId);
-    }, ACK_TIMEOUT_MS) as unknown as number;
-    this.pendingTimeouts.set(junctionId, timeoutId);
+    if (this.offlineJunctions.has(junctionId)) {
+      // Known-offline: no point faking a wait, it won't respond.
+      actor.enqueue(() => actor.stateMachine.applyControllerAck("OFFLINE"));
+      return;
+    }
+
+    // Default: simulate a healthy controller acking promptly.
+    const timerId = setTimeout(() => {
+      actor.enqueue(() => actor.stateMachine.applyControllerAck("ACK"));
+      this.pendingTimers.delete(junctionId);
+    }, SIMULATED_ACK_DELAY_MS) as unknown as number;
+    this.pendingTimers.set(junctionId, timerId);
   }
 
-  /** Simulated ack arriving from the operator console / test harness. */
+  /** Operator-triggered simulation (control panel buttons). Preempts the default auto-ACK. */
   async receiveAck(
     junctionId: string,
     kind: "ACK" | "NACK" | "OFFLINE",
@@ -40,30 +49,44 @@ export class ControllerAdapter {
     const actor = this.getActor(junctionId);
     if (!actor) throw new Error("JUNCTION_NOT_FOUND");
 
+    this.clearPending(junctionId);
+
+    if (kind === "OFFLINE") {
+      this.offlineJunctions.add(junctionId);
+      await actor.enqueue(() =>
+        actor.stateMachine.applyControllerAck("OFFLINE"),
+      );
+      return;
+    }
+
+    if (kind === "ACK") this.offlineJunctions.delete(junctionId); // explicit ACK brings it back online
+
     const apply = async () => {
-      this.clearPendingTimeout(junctionId);
       await actor.enqueue(() => actor.stateMachine.applyControllerAck(kind));
     };
 
     if (delayMs > 0) {
-      await new Promise((resolve) =>
-        setTimeout(resolve, Math.min(delayMs, ACK_TIMEOUT_MS - 100)),
-      );
+      const timerId = setTimeout(
+        apply,
+        Math.min(delayMs, ACK_TIMEOUT_MS),
+      ) as unknown as number;
+      this.pendingTimers.set(junctionId, timerId);
+    } else {
+      await apply();
     }
-    await apply();
   }
 
-  private clearPendingTimeout(junctionId: string): void {
-    const id = this.pendingTimeouts.get(junctionId);
+  private clearPending(junctionId: string): void {
+    const id = this.pendingTimers.get(junctionId);
     if (id !== undefined) {
       clearTimeout(id as unknown as NodeJS.Timeout);
-      this.pendingTimeouts.delete(junctionId);
+      this.pendingTimers.delete(junctionId);
     }
   }
 
   dispose(): void {
-    for (const id of this.pendingTimeouts.values())
+    for (const id of this.pendingTimers.values())
       clearTimeout(id as unknown as NodeJS.Timeout);
-    this.pendingTimeouts.clear();
+    this.pendingTimers.clear();
   }
 }

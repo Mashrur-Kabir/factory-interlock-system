@@ -22,6 +22,8 @@ const registry = new JunctionActorRegistry(
   auditRepo,
   dedupeStore,
 );
+const controllerAdapter = new ControllerAdapter((id) => registry.get(id));
+registry.attachControllerAdapter(controllerAdapter);
 registry.rehydrateAll();
 
 if (registry.list().length === 0) {
@@ -33,8 +35,6 @@ if (registry.list().length === 0) {
     "[Bootstrap] No junctions found in DB — created default junction-a",
   );
 }
-
-const controllerAdapter = new ControllerAdapter((id) => registry.get(id));
 
 const app = createApp(registry, auditRepo, controllerAdapter);
 app.listen(PORT, () => {

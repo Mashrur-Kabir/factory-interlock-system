@@ -23,6 +23,7 @@ function buildApp() {
   );
   registry.create("junction-test");
   controllerAdapter = new ControllerAdapter((id) => registry.get(id));
+  registry.attachControllerAdapter(controllerAdapter);
   return createApp(registry, auditRepo, controllerAdapter);
 }
 

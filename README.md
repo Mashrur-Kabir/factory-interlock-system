@@ -267,3 +267,28 @@ UI) by me before being committed — I did not commit AI-generated code
 without running and checking it first. Git history (`feat/*` branches
 merged with `--no-ff`) reflects the actual order these features and
 fixes were built and verified in.
+
+## Live Demo
+
+- **Frontend:** https://factory-interlock-system-gules.vercel.app
+- **Backend API:** https://factory-interlock-system.onrender.com
+
+**Notes on this deployment:**
+
+- The backend runs on Render's free tier, which spins down after periods
+  of inactivity. The first request after idling can take 30–60 seconds to
+  wake back up — if the console shows "Backend unreachable" on first
+  load, wait a moment and refresh.
+- Render's free tier also uses an ephemeral filesystem, so the SQLite
+  database (and everything in it — junctions, queues, audit history) is
+  reset whenever the service redeploys or restarts, rather than
+  persisting indefinitely the way it does when run locally. This is a
+  hosting-tier limitation, not a gap in the crash-recovery implementation
+  itself — crash recovery is fully implemented and tested locally
+  (see Section 3 and `backend/src/persistence/__tests__/`); a production
+  deployment would simply need either a paid Render instance with a
+  persistent disk, or a managed Postgres database, which the
+  `JunctionRepository` interface (Section 1) was specifically designed to
+  support as a drop-in swap.
+- The frontend's `BACKEND_URL` is set via a Vercel environment variable,
+  not hardcoded — see `frontend/next.config.ts`.

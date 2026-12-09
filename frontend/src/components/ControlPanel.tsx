@@ -288,15 +288,23 @@ export function ControlPanel({
       <h3 className="font-medium text-sm">Operator console</h3>
 
       <Section title="Vehicle arrivals">
-        {(["NORTH", "SOUTH", "EAST", "WEST"] as Direction[]).map((dir) => (
-          <ActionButton
-            key={dir}
-            label={`Truck · ${dir}`}
-            onClick={() => arrive(dir, "TRUCK")}
-            disabled={isDisabled}
-            isBusy={busy === `arrive-${dir}-TRUCK`}
-          />
-        ))}
+        {(
+          [
+            ["TRUCK", "Truck"],
+            ["FORKLIFT", "Forklift"],
+            ["EMPLOYEE_VEHICLE", "Employee"],
+          ] as [VehicleType, string][]
+        ).flatMap(([vehicleType, label]) =>
+          (["NORTH", "SOUTH", "EAST", "WEST"] as Direction[]).map((dir) => (
+            <ActionButton
+              key={`${vehicleType}-${dir}`}
+              label={`${label} · ${dir}`}
+              onClick={() => arrive(dir, vehicleType)}
+              disabled={isDisabled}
+              isBusy={busy === `arrive-${dir}-${vehicleType}`}
+            />
+          )),
+        )}
       </Section>
 
       <Section title="Emergency vehicle">

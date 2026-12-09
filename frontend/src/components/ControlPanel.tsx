@@ -1,7 +1,12 @@
 "use client";
 import { useState } from "react";
 import { api, ApiError } from "@/lib/api";
-import { Direction, VehicleType, DirectionGroup } from "@/types/domain";
+import {
+  Direction,
+  VehicleType,
+  DirectionGroup,
+  JunctionSnapshot,
+} from "@/types/domain";
 
 function randomId(prefix: string) {
   return `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
@@ -91,16 +96,40 @@ interface FloorVehicle {
 
 export function ControlPanel({
   junctionId,
+  snapshot,
   onAction,
 }: {
   junctionId: string;
+  snapshot: JunctionSnapshot;
   onAction: () => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
   const [seqByVehicle] = useState(() => new Map<string, number>());
-  const [pending, setPending] = useState<FloorVehicle[]>([]);
   const isDisabled = busy !== null;
+  const [optimistic, setOptimistic] = useState<FloorVehicle[]>([]);
+
+  const serverFloor: FloorVehicle[] = (
+    ["NORTH", "SOUTH", "EAST", "WEST"] as Direction[]
+  ).flatMap((direction) =>
+    (snapshot.queues[direction] ?? []).map((entry) => ({
+      id: entry.vehicleId,
+      vehicleType: entry.vehicleType,
+      direction,
+    })),
+  );
+
+  const serverIds = new Set(serverFloor.map((v) => v.id));
+  const pending: FloorVehicle[] = [
+    ...serverFloor,
+    ...optimistic.filter((v) => !serverIds.has(v.id)),
+  ];
+
+  const [prevSnapshot, setPrevSnapshot] = useState(snapshot);
+  if (snapshot !== prevSnapshot) {
+    setPrevSnapshot(snapshot);
+    setOptimistic((prev) => prev.filter((v) => !serverIds.has(v.id)));
+  }
 
   async function run(key: string, fn: () => Promise<unknown>) {
     setBusy(key);
@@ -136,7 +165,7 @@ export function ControlPanel({
         sequence_no: nextSeq(vehicleId),
         timestamp: Date.now(),
       });
-      setPending((prev) => [
+      setOptimistic((prev) => [
         ...prev,
         { id: vehicleId, vehicleType, direction },
       ]);
@@ -155,7 +184,7 @@ export function ControlPanel({
         sequence_no: nextSeq(entry.id),
         timestamp: Date.now(),
       });
-      setPending((prev) => prev.filter((v) => v.id !== entry.id));
+      setOptimistic((prev) => prev.filter((v) => v.id !== entry.id));
     });
   }
 
@@ -178,7 +207,7 @@ export function ControlPanel({
   function resetJunction() {
     return run("reset", async () => {
       await api.resetJunction(junctionId);
-      setPending([]); // the junction's own queues are wiped server-side; floor list should match
+      setOptimistic([]); // the junction's own queues are wiped server-side; floor list should match
     });
   }
 
@@ -271,7 +300,8 @@ export function ControlPanel({
           ({ job, result }) => job.vehicle && result.status === "fulfilled",
         )
         .map(({ job }) => job.vehicle!);
-      if (succeeded.length > 0) setPending((prev) => [...prev, ...succeeded]);
+      if (succeeded.length > 0)
+        setOptimistic((prev) => [...prev, ...succeeded]);
 
       const firstFailure = results.find((r) => r.status === "rejected") as
         | PromiseRejectedResult

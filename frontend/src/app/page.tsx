@@ -83,6 +83,7 @@ export default function Home() {
           <IntersectionView snapshot={snapshot} />
           <ControlPanel
             junctionId={snapshot.junctionId}
+            snapshot={snapshot}
             onAction={() => refresh()}
           />
         </div>
